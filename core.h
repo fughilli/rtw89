@@ -5040,6 +5040,8 @@ struct rtw89_vif_link {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
 	struct rtw89_reg_6ghz_tpe reg_6ghz_tpe;
 #endif
+	/* mac80211 bss_conf->txpower (dBm; INT_MIN = not set yet) */
+	int user_txpwr;
 
 	u8 mac_id;
 	u8 port;

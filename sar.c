@@ -271,7 +271,45 @@ static const char *rtw89_tas_state_str(enum rtw89_tas_state state)
 	}
 }
 
+/* Highest txpower (MAC unit) any active vif link asked for via mac80211
+ * (iw set txpower fixed/limited, regulatory max when automatic), or
+ * RTW89_SAR_TXPWR_MAC_MAX if none has been set.
+ */
+static s8 rtw89_query_user_txpwr(struct rtw89_dev *rtwdev)
+{
+	const u8 fct_mac = rtwdev->chip->txpwr_factor_mac;
+	struct rtw89_vif_link *rtwvif_link;
+	struct rtw89_vif *rtwvif;
+	unsigned int link_id;
+	int max_dbm = INT_MIN;
+
+	rtw89_for_each_rtwvif(rtwdev, rtwvif)
+		rtw89_vif_for_each_link(rtwvif, rtwvif_link, link_id)
+			max_dbm = max(max_dbm, rtwvif_link->user_txpwr);
+
+	if (max_dbm == INT_MIN)
+		return RTW89_SAR_TXPWR_MAC_MAX;
+
+	max_dbm = clamp_t(int, max_dbm, -(1 << 7), 1 << 7);
+	return (s8)clamp_t(s32, max_dbm << fct_mac,
+			   RTW89_SAR_TXPWR_MAC_MIN,
+			   RTW89_SAR_TXPWR_MAC_MAX);
+}
+
+static s8 __rtw89_query_sar(struct rtw89_dev *rtwdev,
+			    const struct rtw89_sar_parm *sar_parm);
+
 s8 rtw89_query_sar(struct rtw89_dev *rtwdev, const struct rtw89_sar_parm *sar_parm)
+{
+	lockdep_assert_wiphy(rtwdev->hw->wiphy);
+
+	return min(__rtw89_query_sar(rtwdev, sar_parm),
+		   rtw89_query_user_txpwr(rtwdev));
+}
+EXPORT_SYMBOL(rtw89_query_sar);
+
+static s8 __rtw89_query_sar(struct rtw89_dev *rtwdev,
+			    const struct rtw89_sar_parm *sar_parm)
 {
 	const enum rtw89_sar_sources src = rtwdev->sar.src;
 	/* its members are protected by rtw89_sar_set_src() */
@@ -311,7 +349,6 @@ s8 rtw89_query_sar(struct rtw89_dev *rtwdev, const struct rtw89_sar_parm *sar_pa
 
 	return rtw89_txpwr_sar_to_mac(rtwdev, fct, cfg);
 }
-EXPORT_SYMBOL(rtw89_query_sar);
 
 int rtw89_print_sar(struct rtw89_dev *rtwdev, char *buf, size_t bufsz,
 		    const struct rtw89_sar_parm *sar_parm)

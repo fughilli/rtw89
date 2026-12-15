@@ -136,6 +136,7 @@ static int __rtw89_ops_add_iface_link(struct rtw89_dev *rtwdev,
 	rtwvif_link->chanctx_assigned = false;
 	rtwvif_link->chanctx_idx = RTW89_CHANCTX_0;
 	rtwvif_link->reg_6ghz_power = RTW89_REG_6GHZ_POWER_DFLT;
+	rtwvif_link->user_txpwr = INT_MIN;
 	rtwvif_link->rand_tsf_done = false;
 	rtwvif_link->detect_bcn_count = 0;
 	rtwvif_link->last_sync_bcn_tsf = 0;
@@ -809,6 +810,17 @@ static void rtw89_ops_link_info_changed(struct ieee80211_hw *hw,
 	if (changed & BSS_CHANGED_TPE)
 		rtw89_reg_6ghz_recalc(rtwdev, rtwvif_link, true);
 #endif
+
+	/* mac80211 reports `iw ... set txpower` (and the regulatory/AP
+	 * power constraint) only through bss_conf->txpower: with chanctx
+	 * ops hw->conf.power_level is never updated. Feed it into the TX
+	 * power limit so it caps every frame (beacons, mgmt and data).
+	 */
+	if ((changed & BSS_CHANGED_TXPOWER) &&
+	    rtwvif_link->user_txpwr != conf->txpower) {
+		rtwvif_link->user_txpwr = conf->txpower;
+		rtw89_core_set_chip_txpwr(rtwdev);
+	}
 }
 
 static int rtw89_ops_start_ap(struct ieee80211_hw *hw,
